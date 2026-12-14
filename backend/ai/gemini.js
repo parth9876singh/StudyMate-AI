@@ -29,7 +29,7 @@ export const getEmbeddings = () => {
 export const getChatModel = (temperature = 0.2) => {
   return new ChatGoogleGenerativeAI({
     apiKey: getGoogleApiKey(),
-    model: process.env.GEMINI_CHAT_MODEL || "gemini-2.5-flash",
+    model: process.env.GEMINI_CHAT_MODEL || "gemini-3.5-flash-lite",
     temperature,
   });
 };

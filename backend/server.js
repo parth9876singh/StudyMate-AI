@@ -8,6 +8,7 @@ import authRoutes from "./routes/authRoutes.js";
 import documentRoutes from "./routes/documentRoutes.js";
 import chatRoutes from "./routes/chatRoutes.js";
 import quizRoutes from "./routes/quizRoutes.js";
+import noteRoutes from "./routes/noteRoutes.js";
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -47,6 +48,7 @@ app.use("/api/auth", authLimiter, authRoutes);
 app.use("/api/documents", documentRoutes);
 app.use("/api/chat", chatRoutes);
 app.use("/api/quizzes", quizRoutes);
+app.use("/api/notes", noteRoutes);
 
 // 404 handler for unmatched routes
 app.use((req, res) => {

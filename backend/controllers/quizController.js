@@ -11,6 +11,7 @@ const MAX_DOCUMENT_CHARS = 25000;
 const generateQuizSchema = z.object({
   documentId: z.string({ required_error: "documentId is required" }).trim().min(1),
   numQuestions: z.number().int().min(1).max(15).optional().default(5),
+  difficulty: z.enum(["easy", "medium", "hard"]).optional().default("medium"),
   topic: z.string().trim().max(200).optional(),
 });
 
@@ -49,7 +50,7 @@ export const createQuiz = async (req, res, next) => {
       });
     }
 
-    const { documentId, numQuestions, topic } = parsed.data;
+    const { documentId, numQuestions, difficulty, topic } = parsed.data;
 
     if (!mongoose.Types.ObjectId.isValid(documentId)) {
       return res.status(400).json({
@@ -79,11 +80,13 @@ export const createQuiz = async (req, res, next) => {
 
     const quizGenerator = getChatModel(0.3).withStructuredOutput(quizSchema);
     const topicInstruction = topic ? `Focus specifically on: ${topic}.` : "";
+    const difficultyInstruction = `Target difficulty level: ${difficulty.toUpperCase()}.`;
 
     const generated = await quizGenerator.invoke([
       new SystemMessage(
         [
           `You are StudyMate AI. Generate ${numQuestions} multiple-choice questions (MCQs) based ONLY on the provided document.`,
+          difficultyInstruction,
           topicInstruction,
           "Each question must have exactly 4 options, a correctAnswer that matches one of the options verbatim, and a brief explanation.",
         ]

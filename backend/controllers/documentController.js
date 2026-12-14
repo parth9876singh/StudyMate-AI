@@ -297,7 +297,17 @@ export const summarizeDocument = async (req, res, next) => {
       });
     }
 
-    if (document.summary && req.query.refresh !== "true") {
+    const summaryLength = ["brief", "standard", "detailed"].includes(
+      req.body?.length
+    )
+      ? req.body.length
+      : "standard";
+
+    if (
+      document.summary &&
+      req.query.refresh !== "true" &&
+      summaryLength === "standard"
+    ) {
       return res.status(200).json({
         success: true,
         documentId: document._id,
@@ -306,10 +316,19 @@ export const summarizeDocument = async (req, res, next) => {
       });
     }
 
+    const lengthInstructions = {
+      brief:
+        "Provide a concise, high-level brief summary in 3-5 bullet points plus key concepts.",
+      standard:
+        "Provide a balanced, structured study summary with Brief Overview, Key Concepts, and Important Takeaways.",
+      detailed:
+        "Provide a comprehensive, in-depth study guide with Detailed Overview, Key Concepts, Important Takeaways, and Definitions.",
+    };
+
     const { answer } = await generateSummary({
       documentId: document._id,
       userId: req.user._id,
-      userInput: "Provide a comprehensive study summary of this document.",
+      userInput: lengthInstructions[summaryLength],
     });
 
     document.summary = answer;
