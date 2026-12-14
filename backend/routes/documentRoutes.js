@@ -4,6 +4,7 @@ import {
   deleteDocument,
   getDocumentById,
   getDocuments,
+  summarizeDocument,
   uploadDocument,
 } from "../controllers/documentController.js";
 import { protect } from "../middleware/authMiddleware.js";
@@ -19,5 +20,6 @@ router.get("/", getDocuments);
 router.get("/:id", getDocumentById);
 router.delete("/:id", deleteDocument);
 router.post("/:id/ask", askDocumentQuestion);
+router.post("/:id/summary", summarizeDocument);
 
 export default router;

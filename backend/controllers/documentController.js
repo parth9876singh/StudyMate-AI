@@ -1,9 +1,12 @@
 import mongoose from "mongoose";
 import { z } from "zod";
 import Document from "../models/Document.js";
+import Quiz from "../models/Quiz.js";
+import Conversation from "../models/Conversation.js";
 import { extractTextFromPdf } from "../services/pdfService.js";
 import { cleanText, createChunksFromPages } from "../ai/rag/textProcessor.js";
 import { answerQuestionFromDocument } from "../ai/rag/ragService.js";
+import { generateSummary } from "../ai/graph/nodes.js";
 import {
   deleteDocumentChunks,
   storeDocumentChunks,
@@ -194,6 +197,10 @@ export const deleteDocument = async (req, res, next) => {
     }
 
     await deleteDocumentChunks(document._id);
+    await Promise.all([
+      Quiz.deleteMany({ document: document._id }),
+      Conversation.deleteMany({ document: document._id }),
+    ]);
 
     return res.status(200).json({
       success: true,
@@ -253,6 +260,66 @@ export const askDocumentQuestion = async (req, res, next) => {
       question: parsed.data.question,
       answer,
       citations,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+/**
+ * POST /api/documents/:id/summary
+ * Generates (or returns cached) study summary for a specific document.
+ * Pass ?refresh=true to force regeneration.
+ */
+export const summarizeDocument = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid document ID",
+      });
+    }
+
+    const document = await Document.findOne({ _id: id, user: req.user._id });
+    if (!document) {
+      return res.status(404).json({
+        success: false,
+        message: "Document not found",
+      });
+    }
+
+    if (document.status !== "completed") {
+      return res.status(400).json({
+        success: false,
+        message: `Document is not ready for summarization (current status: ${document.status})`,
+      });
+    }
+
+    if (document.summary && req.query.refresh !== "true") {
+      return res.status(200).json({
+        success: true,
+        documentId: document._id,
+        summary: document.summary,
+        cached: true,
+      });
+    }
+
+    const { answer } = await generateSummary({
+      documentId: document._id,
+      userId: req.user._id,
+      userInput: "Provide a comprehensive study summary of this document.",
+    });
+
+    document.summary = answer;
+    await document.save();
+
+    return res.status(200).json({
+      success: true,
+      documentId: document._id,
+      summary: document.summary,
+      cached: false,
     });
   } catch (error) {
     return next(error);

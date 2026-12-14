@@ -60,21 +60,26 @@ export const runStudyMateWorkflow = async ({
   documentId,
   message,
   threadId,
+  historyMessages = [],
 }) => {
   const scopedThreadId = `${String(userId)}:${String(documentId)}:${threadId}`;
+  const config = { configurable: { thread_id: scopedThreadId } };
+
+  // Hydrate MemorySaver from persisted DB history if this thread isn't in memory yet
+  const existingState = await studyMateGraph.getState(config);
+  const hasMemory = (existingState?.values?.messages?.length || 0) > 0;
+  const inputMessages = hasMemory
+    ? [new HumanMessage(message)]
+    : [...historyMessages, new HumanMessage(message)];
 
   const result = await studyMateGraph.invoke(
     {
       userId: String(userId),
       documentId: String(documentId),
       userInput: message,
-      messages: [new HumanMessage(message)],
+      messages: inputMessages,
     },
-    {
-      configurable: {
-        thread_id: scopedThreadId,
-      },
-    }
+    config
   );
 
   return {

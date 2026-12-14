@@ -48,6 +48,10 @@ const documentSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    summary: {
+      type: String,
+      default: "",
+    },
     extractedText: {
       type: String,
       default: "",
