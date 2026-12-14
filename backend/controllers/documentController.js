@@ -1,6 +1,21 @@
 import mongoose from "mongoose";
+import { z } from "zod";
 import Document from "../models/Document.js";
 import { extractTextFromPdf } from "../services/pdfService.js";
+import { cleanText, createChunksFromPages } from "../ai/rag/textProcessor.js";
+import { answerQuestionFromDocument } from "../ai/rag/ragService.js";
+import {
+  deleteDocumentChunks,
+  storeDocumentChunks,
+} from "../ai/vectorStore.js";
+
+const askQuestionSchema = z.object({
+  question: z
+    .string({ required_error: "Question is required" })
+    .trim()
+    .min(2, "Question must be at least 2 characters")
+    .max(2000, "Question cannot exceed 2000 characters"),
+});
 
 /**
  * Formats a document into a clean metadata response without large text blobs.
@@ -12,6 +27,7 @@ const formatDocumentResponse = (doc) => ({
   fileSize: doc.fileSize,
   mimeType: doc.mimeType,
   totalPages: doc.totalPages,
+  chunkCount: doc.chunkCount,
   status: doc.status,
   errorMessage: doc.errorMessage,
   createdAt: doc.createdAt,
@@ -47,16 +63,25 @@ export const uploadDocument = async (req, res, next) => {
 
     try {
       const { text, totalPages, pages } = await extractTextFromPdf(req.file.buffer);
+      const chunks = await createChunksFromPages({
+        pages,
+        documentId: document._id,
+        userId: req.user._id,
+        documentTitle: document.title,
+      });
 
-      document.extractedText = text;
+      const storedCount = await storeDocumentChunks(chunks);
+
+      document.extractedText = cleanText(text);
       document.totalPages = totalPages;
       document.pages = pages;
+      document.chunkCount = storedCount;
       document.status = "completed";
       await document.save();
 
       return res.status(201).json({
         success: true,
-        message: "Document uploaded and processed successfully",
+        message: "Document uploaded, chunked, and indexed successfully",
         document: formatDocumentResponse(document),
       });
     } catch (parseError) {
@@ -168,9 +193,66 @@ export const deleteDocument = async (req, res, next) => {
       });
     }
 
+    await deleteDocumentChunks(document._id);
+
     return res.status(200).json({
       success: true,
-      message: "Document deleted successfully",
+      message: "Document and its vector chunks deleted successfully",
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+/**
+ * POST /api/documents/:id/ask
+ * Answers a question about a specific document using RAG and returns citations.
+ */
+export const askDocumentQuestion = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid document ID",
+      });
+    }
+
+    const parsed = askQuestionSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        success: false,
+        message: parsed.error.issues[0]?.message || "Invalid question",
+      });
+    }
+
+    const document = await Document.findOne({ _id: id, user: req.user._id });
+    if (!document) {
+      return res.status(404).json({
+        success: false,
+        message: "Document not found",
+      });
+    }
+
+    if (document.status !== "completed") {
+      return res.status(400).json({
+        success: false,
+        message: `Document is not ready for Q&A (current status: ${document.status})`,
+      });
+    }
+
+    const { answer, citations } = await answerQuestionFromDocument({
+      question: parsed.data.question,
+      userId: req.user._id,
+      documentId: document._id,
+    });
+
+    return res.status(200).json({
+      success: true,
+      question: parsed.data.question,
+      answer,
+      citations,
     });
   } catch (error) {
     return next(error);

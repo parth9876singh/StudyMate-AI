@@ -1,5 +1,6 @@
 import { Router } from "express";
 import {
+  askDocumentQuestion,
   deleteDocument,
   getDocumentById,
   getDocuments,
@@ -17,5 +18,6 @@ router.post("/", uploadSinglePdf, uploadDocument);
 router.get("/", getDocuments);
 router.get("/:id", getDocumentById);
 router.delete("/:id", deleteDocument);
+router.post("/:id/ask", askDocumentQuestion);
 
 export default router;
